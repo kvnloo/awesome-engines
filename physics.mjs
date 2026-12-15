@@ -1,4 +1,5 @@
 // Physically constrained educational kernels, not validated manufacturer digital twins.
+import { solveEngine } from './src/physics/engine-model.mjs';
 export const TAU = Math.PI * 2;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -80,7 +81,10 @@ export function stepEnergy(soc, sample, dt, engine) {
   const storeKJ = engine.id === 'prius' ? 4500 : engine.id === 'ev' ? 60 * 3600000 / 1000 : 4000;
   return clamp(soc - (sample.motorKw * dt / storeKJ), 0, 1);
 }
+// v2: closed-cycle engines return the solved thermodynamic loop (src/physics); others keep the legacy kinematic trace.
 export function tracePV(engine, throttle = .65) {
+  const solved = solveEngine(engine).thermo;
+  if (Array.isArray(solved?.pv) && solved.pv.length > 3) return solved.pv.map((p, i) => ({ x: p.V, y: p.P, deg: p.deg ?? i, solved: true }));
   const out = [];
   for (let i = 0; i <= 144; i++) {
     const deg = i * 5;

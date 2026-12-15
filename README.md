@@ -47,3 +47,15 @@ Next asset format: `models/<engine>/assembly-lod2.glb` (instant), `assembly-lod1
 ## Credit and licensing
 
 Historical sources are linked individually in `catalog.mjs`; their images/models are not copied into this repository. Quackles informed asset streaming performance strategy, not the appearance of this app. FFrameStudio provides the bridge architecture. Code in this repository follows its [GPL-3.0 license](LICENSE).
+## v2 core (non-visual)
+
+| Module | What it is | Proof |
+| --- | --- | --- |
+| `src/physics/` | Per-family kinematics (slider-crank, V/boxer/radial firing orders, Wankel `V(θ)`, Watt linkage, axial stages); Otto/Diesel/Dual/Atkinson/two-stroke/Lenoir/Stirling/Rankine (Antoine)/Brayton turbojet+turbofan/PMSM dq solvers; chart series; FIA 2026 ERS lap (`RULES-LEVEL SIMULATED`). `engine-model.mjs` maps all 22 catalog engines to a solver. | `test/physics-v2.test.mjs`, `test/all-engines.test.mjs` |
+| `src/streaming/` | `AssetBudgetManager`: bounded in-flight, AbortController stale cancellation, device-tier VRAM caps with LRU, lod2 retention, telemetry. `manifest.mjs` + `models/manifest.schema.json` for Blender GLB / DZI pyramids. No UI. | `test/streaming.test.mjs` |
+| `src/hermes/` | `/acp` JSON-RPC WebSocket client with `fframestudio.<token>` subprotocol, deny-by-default permissions/fs/terminal, live-physics context injection. | `test/hermes.test.mjs` (mock), `test/hermes-live.test.mjs` (real bridge, `FFS_BRIDGE_DIR=…/fframestudio/bridge`) |
+| `src/router.mjs` | `#engine-id` hash routing incl. `hashchange`. | `test/all-engines.test.mjs` |
+
+Run `npm run check`. Pages deploys from `main` through the workflow in `docs/ci/pages.yml` (copy to `.github/workflows/pages.yml`; needs a token with `workflow` scope, which this PR author lacked) and Settings → Pages → Source: GitHub Actions.
+
+Educational rules-level models; not manufacturer data. 2026 F1 limits: 350 kW MGU-K (full to 290 km/h, derating to zero near 345 km/h), 4 MJ usable ES, 8.5 MJ/lap harvest (+0.5 MJ override allowance), no MGU-H.

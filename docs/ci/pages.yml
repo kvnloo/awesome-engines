@@ -1,0 +1,96 @@
+name: Engine Atlas — test, deploy to GitHub Pages, verify live
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SITE: https://kvnloo.github.io/awesome-engines/
+
+jobs:
+  test:
+    name: Check + physics, streaming, bridge contract and live-bridge tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Checkout real FFrameStudio bridge (protocol-parity target)
+        uses: actions/checkout@v4
+        with:
+          repository: kvnloo/fframestudio
+          path: .ffs
+      - name: Install bridge dependency (ws)
+        working-directory: .ffs
+        run: npm install --no-audit --no-fund
+      - name: npm run check
+        env:
+          FFS_BRIDGE_DIR: ${{ github.workspace }}/.ffs/bridge
+        run: npm run check
+      - name: Validate asset manifest (when present)
+        run: |
+          if [ -f models/manifest.json ]; then node scripts/validate-manifest.mjs models/manifest.json; else echo "no models/manifest.json yet (schema only)"; fi
+
+  build:
+    name: Assemble static site
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage publishable files only
+        run: |
+          mkdir _site
+          cp index.html style.css main.mjs catalog.mjs physics.mjs scene.mjs hermes.mjs _site/
+          cp -R src models _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify-live:
+    name: Live site matches main
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check published HTML and every module byte-for-byte
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl --fail --location --silent --show-error --max-time 20 "${SITE}" -o /tmp/index.html && grep -q '<title>Engine Atlas' /tmp/index.html; then break; fi
+            [ "${attempt}" -eq 30 ] && { echo "::error::Live URL did not serve Engine Atlas"; exit 1; }
+            sleep 10
+          done
+          files="index.html style.css main.mjs catalog.mjs physics.mjs scene.mjs hermes.mjs $(git ls-files 'src/**/*.mjs' 'src/*.mjs' models/manifest.schema.json)"
+          for f in ${files}; do
+            mkdir -p "/tmp/live/$(dirname "$f")"
+            curl --fail --location --silent --show-error --max-time 30 "${SITE}${f}" -o "/tmp/live/${f}"
+            cmp -s "${f}" "/tmp/live/${f}" || { echo "::error::Live ${f} differs from main"; exit 1; }
+          done
+          echo "All $(echo ${files} | wc -w) published files match main: ${SITE}"
