@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kvnloo.github.io/awesome-engines/models/manifest.schema.json",
+  "title": "Engine Atlas asset manifest",
+  "description": "Contract between Blender exports (GLB LODs, Cycles DZI pyramids) and the Quackles-style streamer. Paths are relative to the manifest.",
+  "type": "object",
+  "required": ["schemaVersion", "engines"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "engines": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/engine" }
+    }
+  },
+  "$defs": {
+    "relpath": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[\\w./-]+$" },
+    "glb": { "allOf": [{ "$ref": "#/$defs/relpath" }, { "pattern": "\\.glb$" }] },
+    "engine": {
+      "type": "object",
+      "required": ["assembly"],
+      "properties": {
+        "assembly": {
+          "type": "object",
+          "required": ["lod2"],
+          "properties": {
+            "lod2": { "$ref": "#/$defs/glb", "description": "Instant coarse mesh, kept resident while finer data streams." },
+            "lod1": { "$ref": "#/$defs/glb" },
+            "budgets": { "type": "object", "properties": { "lod2": { "type": "integer", "exclusiveMinimum": 0 }, "lod1": { "type": "integer", "exclusiveMinimum": 0 } } }
+          }
+        },
+        "parts": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "additionalProperties": { "type": "object", "required": ["lod0"], "properties": { "lod0": { "$ref": "#/$defs/glb" } } }
+        },
+        "plates": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["width", "height", "tileSize", "format", "base", "maxLevel"],
+            "properties": {
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 },
+              "tileSize": { "enum": [256, 512] },
+              "format": { "const": "webp" },
+              "base": { "$ref": "#/$defs/relpath" },
+              "maxLevel": { "type": "integer", "minimum": 0, "description": "ceil(log2(max(width,height)))" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

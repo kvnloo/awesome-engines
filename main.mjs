@@ -1,7 +1,9 @@
 import { ENGINES,FAMILIES,findEngine } from './catalog.mjs';
 import { samplePhysics,TAU,stepEnergy } from './physics.mjs';
 import { createEngineViewer } from './scene.mjs';
-import { connectHermes } from './hermes.mjs';
+import { connectHermes, buildContext } from './hermes.mjs';
+import { bindRouter } from './src/router.mjs';
+import { ersState } from './src/physics/f1ers.mjs';
 
 const $=id=>document.getElementById(id);
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,6 +46,6 @@ $('clear-part').onclick=()=>{viewer?.isolate(false);selectPart(null);viewer?.fra
 $('hermes-toggle').onclick=()=>{$('hermes-drawer').hidden=!$('hermes-drawer').hidden};$('close-hermes').onclick=()=>{$('hermes-drawer').hidden=true};
 function chat(role,text){const el=document.createElement('div');el.className=`chat-msg ${role}`;el.textContent=text;$('hermes-conversation').appendChild(el);el.scrollIntoView({block:'end'});return el}
 $('connect-hermes').onclick=async()=>{const state=$('hermes-state');try{hermes?.close();state.textContent='Connecting…';const token=$('bridge-token').value.trim();hermes=connectHermes({bridge:$('bridge-url').value.trim(),token,onUpdate:u=>{if(u?.sessionUpdate==='agent_message_chunk'&&u.content?.type==='text'){if(window.__lastHermesChunk){window.__lastHermesChunk.textContent+=u.content.text||''}else window.__lastHermesChunk=chat('agent',u.content.text||'')}},onStatus:s=>{state.textContent=s}});await hermes.start();state.textContent='Hermes connected (read-only UI). Agent permission requests are denied.';$('bridge-status').classList.add('online');$('bridge-status').lastChild.textContent='HERMES CONNECTED';$('bridge-token').value='';}catch(e){state.textContent=e.message;$('bridge-status').classList.remove('online');console.error(e)}};
-async function sendHermes(){const input=$('hermes-question');const q=input.value.trim();if(!q||!hermes||hermes.closed){$('hermes-state').textContent='Connect Hermes through the local bridge first.';return}input.value='';chat('user',q);window.__lastHermesChunk=null;const part=partItems.find(p=>p.id===partId);const context=`Engine: ${active.name} (${active.year}). Source: ${active.source}. Mechanism: ${active.principle}. ${part?`Selected part: ${part.label}. ${part.description}`:''} Viewer uses educational reconstructions, not validated CAD. User question: ${q}`;try{await hermes.prompt(context)}catch(e){chat('agent',`Hermes error: ${e.message}`)}}
+async function sendHermes(){const input=$('hermes-question');const q=input.value.trim();if(!q||!hermes||hermes.closed){$('hermes-state').textContent='Connect Hermes through the local bridge first.';return}input.value='';chat('user',q);window.__lastHermesChunk=null;const part=partItems.find(p=>p.id===partId);const context=buildContext({engine:active,part,physics:{rpm,throttle,mode,crankAngleDeg:angle},ers:active.id==='f1-2026'?ersState({vKmh:300,throttle,socMJ:soc*4,mode:mode==='deploy'?'override':'harvest'}):null,question:q});try{await hermes.prompt(context)}catch(e){chat('agent',`Hermes error: ${e.message}`)}}
 $('send-hermes').onclick=sendHermes;$('hermes-question').onkeydown=e=>{if(e.key==='Enter')sendHermes()};
-renderFamilies();openEngine(decodeURIComponent(location.hash.slice(1))||ENGINES[0].id);$('play').textContent=playing?'❚❚':'▶';viewer?.setPlaying(playing);
+renderFamilies();bindRouter({win:window,engines:ENGINES,open:openEngine});$('play').textContent=playing?'❚❚':'▶';viewer?.setPlaying(playing);

@@ -33,5 +33,7 @@ test('synthetic energy store is clamped and reacts to deploy and regen',()=>{
  assert.equal(stepEnergy(.01,deploy,100,e),0);assert.equal(stepEnergy(.99,regen,100,e),1);
 });
 test('traced P-V cycle is sampled consistently',()=>{
- const data=tracePV(findEngine('otto'));assert.equal(data.length,145);assert.deepEqual(data.map(p=>p.deg).slice(0,3),[0,5,10]);for(const p of data)assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y));
+ const legacy=tracePV(findEngine('faraday'));assert.equal(legacy.length,145);assert.deepEqual(legacy.map(p=>p.deg).slice(0,3),[0,5,10]);for(const p of legacy)assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y));
+ const solved=tracePV(findEngine('otto'));assert.ok(solved.length>3&&solved.every(p=>p.solved&&p.x>0&&p.y>0));
+ const a=solved[0],b=solved.at(-1);assert.ok(Math.hypot(a.x-b.x,(a.y-b.y)/1e6)<1e-3,'solved loop closes');
 });
